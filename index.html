@@ -20,14 +20,14 @@ ul{margin:0;padding-left:20px}li{margin:3px 0}.ok li::marker{color:var(--ok)}.ba
 .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--bad),var(--acc),var(--ok));transition:width .5s}
 .small{font-size:13px;color:var(--mut)}.err{color:var(--bad)}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.chip{font-size:13px;border:1px solid var(--line);border-radius:99px;padding:5px 10px;cursor:pointer;color:var(--mut)}
-</style></head><body><main>
+</style><script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.20/dist/connect.js"></script>
+</head><body><main>
 <h1>Teach Pip 🐣</h1>
 <p class="sub">Pip is a curious AI pupil. Teach it something you know, then watch it try. Round by round, clearer lessons make Pip better.</p>
 
 <div class="card" id="keyCard">
-<label>Pollinations key (stays in this browser, never sent anywhere except Pollinations)</label>
-<input id="key" type="password" placeholder="sk_... or pk_..." autocomplete="off">
-<p class="small">No key? <a style="color:var(--acc)" href="https://enter.pollinations.ai" target="_blank" rel="noopener">Get one free</a>. Uses your own balance; the default model is free on quest credit.</p>
+<polli-connect expiry="7" label="Connect your Pollinations account"></polli-connect>
+<p class="small">Sign in with Pollinations. Pip runs on your own balance, and the default model works on quest credit.</p>
 </div>
 
 <div class="card">
@@ -51,21 +51,21 @@ ul{margin:0;padding-left:20px}li{margin:3px 0}.ok li::marker{color:var(--ok)}.ba
 </div>
 <p class="err" id="err"></p>
 </main>
+<p class="small" style="text-align:center;margin:18px 0"><a href="https://pollinations.ai/?ref=badge"><img src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg" alt="Made with pollinations.ai" height="28"></a></p>
 <script>
 const $=id=>document.getElementById(id),MODEL="openai/gpt-5.4-nano",API="https://gen.pollinations.ai/v1/chat/completions";
 const IDEAS=["How to tie a bowline","How to play Ludo","A word from my dialect","How to make jollof rice","Rules of draughts"];
 $("chips").innerHTML=IDEAS.map(t=>`<span class="chip">${t}</span>`).join("");
 $("chips").onclick=e=>{if(e.target.classList.contains("chip"))$("topic").value=e.target.textContent};
-$("key").value=localStorage.getItem("pip_key")||"";
 let history=[],round=0;
 const SYS=`You are Pip, a curious, slightly clumsy AI pupil. A human is teaching you. Rules: never reveal you already know the topic; only use what the teacher actually said plus what they answer to your questions; if the lesson is vague or missing steps, attempt it badly and say what you got wrong. Do not ask for real names or personal details. Reply ONLY with JSON: {"pupil_says":string,"understood":[string],"confused_about":[string],"attempt":string,"score":integer 0-10}. Score reflects how well your attempt would match the true answer given ONLY what you were taught. Keep each string short.`;
 function parse(t){t=t.replace(/^```(?:json)?|```$/gim,"").trim();const a=t.indexOf("{"),b=t.lastIndexOf("}");return JSON.parse(t.slice(a,b+1).replace(/,\s*([}\]])/g,"$1"))}
 function li(a){return (a||[]).map(x=>`<li>${String(x).replace(/</g,"&lt;")}</li>`).join("")||"<li>Nothing yet</li>"}
 async function teach(){
- const key=$("key").value.trim(),topic=$("topic").value.trim(),lesson=$("lesson").value.trim(),err=$("err");err.textContent="";
- if(!key){err.textContent="Paste your Pollinations key first.";return}
+ const pc=document.querySelector("polli-connect"),key=((pc&&pc.apiKey)||window.__testKey||"").trim(),topic=$("topic").value.trim(),lesson=$("lesson").value.trim(),err=$("err");err.textContent="";
+ if(!key){err.textContent="Connect your Pollinations account first.";return}
  if(!topic||!lesson){err.textContent="Add a topic and a lesson.";return}
- localStorage.setItem("pip_key",key);
+ 
  history.push({role:"user",content:`Topic: ${topic}\nTeacher says: ${lesson}`});
  const b=$("go");b.disabled=true;b.textContent="Pip is thinking...";
  try{
