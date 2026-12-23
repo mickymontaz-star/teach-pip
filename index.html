@@ -1,0 +1,84 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Teach Pip</title>
+<style>
+:root{--bg:#14110f;--card:#1f1a16;--ink:#f4ece1;--mut:#a89c8c;--acc:#ffb347;--ok:#7fd99a;--bad:#ff7a7a;--line:#33291f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:28px;margin:6px 0 2px}p.sub{color:var(--mut);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+label{display:block;font-size:13px;color:var(--mut);margin:0 0 6px}
+textarea,input{width:100%;background:#120f0c;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px;font:inherit}
+textarea{min-height:120px;resize:vertical}
+button{background:var(--acc);color:#1a1209;border:0;border-radius:12px;padding:12px 18px;font:600 16px system-ui;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}button:disabled{opacity:.5}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.pip{display:flex;gap:12px;align-items:flex-start}.face{font-size:40px;line-height:1}
+.bubble{background:#2a221b;border-radius:14px;padding:12px;flex:1}
+h3{margin:14px 0 6px;font-size:14px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+ul{margin:0;padding-left:20px}li{margin:3px 0}.ok li::marker{color:var(--ok)}.bad li::marker{color:var(--bad)}
+.score{font-size:34px;font-weight:700;color:var(--acc)}.meter{height:10px;background:#120f0c;border-radius:99px;overflow:hidden}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--bad),var(--acc),var(--ok));transition:width .5s}
+.small{font-size:13px;color:var(--mut)}.err{color:var(--bad)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.chip{font-size:13px;border:1px solid var(--line);border-radius:99px;padding:5px 10px;cursor:pointer;color:var(--mut)}
+</style></head><body><main>
+<h1>Teach Pip 🐣</h1>
+<p class="sub">Pip is a curious AI pupil. Teach it something you know, then watch it try. Round by round, clearer lessons make Pip better.</p>
+
+<div class="card" id="keyCard">
+<label>Pollinations key (stays in this browser, never sent anywhere except Pollinations)</label>
+<input id="key" type="password" placeholder="sk_... or pk_..." autocomplete="off">
+<p class="small">No key? <a style="color:var(--acc)" href="https://enter.pollinations.ai" target="_blank" rel="noopener">Get one free</a>. Uses your own balance; the default model is free on quest credit.</p>
+</div>
+
+<div class="card">
+<label>What are you teaching? (a knot, a card game, a word from your dialect...)</label>
+<input id="topic" placeholder="e.g. how to play Ludo, or the Igbo word 'nne'">
+<div class="chips" id="chips"></div>
+<label style="margin-top:12px">Your lesson. Explain it like you would to a friend.</label>
+<textarea id="lesson" placeholder="Start teaching Pip..."></textarea>
+<div class="row"><button id="go">Teach Pip</button><button class="alt" id="reset">New lesson</button></div>
+<p class="small">Please don't share real names or personal details. Nothing is stored on a server, and no recordings are kept.</p>
+</div>
+
+<div class="card" id="out" hidden>
+<div class="pip"><div class="face">🐣</div><div class="bubble" id="says"></div></div>
+<h3>Pip understood</h3><ul class="ok" id="und"></ul>
+<h3>Pip is confused about</h3><ul class="bad" id="conf"></ul>
+<h3>Pip's attempt</h3><div id="att"></div>
+<h3>Pip's mastery</h3><div class="score"><span id="sc">0</span>/10</div><div class="meter"><i id="bar" style="width:0"></i></div>
+<p class="small" id="round"></p>
+<div class="row"><button class="alt" id="again">Answer Pip and teach more</button></div>
+</div>
+<p class="err" id="err"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id),MODEL="openai/gpt-5.4-nano",API="https://gen.pollinations.ai/v1/chat/completions";
+const IDEAS=["How to tie a bowline","How to play Ludo","A word from my dialect","How to make jollof rice","Rules of draughts"];
+$("chips").innerHTML=IDEAS.map(t=>`<span class="chip">${t}</span>`).join("");
+$("chips").onclick=e=>{if(e.target.classList.contains("chip"))$("topic").value=e.target.textContent};
+$("key").value=localStorage.getItem("pip_key")||"";
+let history=[],round=0;
+const SYS=`You are Pip, a curious, slightly clumsy AI pupil. A human is teaching you. Rules: never reveal you already know the topic; only use what the teacher actually said plus what they answer to your questions; if the lesson is vague or missing steps, attempt it badly and say what you got wrong. Do not ask for real names or personal details. Reply ONLY with JSON: {"pupil_says":string,"understood":[string],"confused_about":[string],"attempt":string,"score":integer 0-10}. Score reflects how well your attempt would match the true answer given ONLY what you were taught. Keep each string short.`;
+function parse(t){t=t.replace(/^```(?:json)?|```$/gim,"").trim();const a=t.indexOf("{"),b=t.lastIndexOf("}");return JSON.parse(t.slice(a,b+1).replace(/,\s*([}\]])/g,"$1"))}
+function li(a){return (a||[]).map(x=>`<li>${String(x).replace(/</g,"&lt;")}</li>`).join("")||"<li>Nothing yet</li>"}
+async function teach(){
+ const key=$("key").value.trim(),topic=$("topic").value.trim(),lesson=$("lesson").value.trim(),err=$("err");err.textContent="";
+ if(!key){err.textContent="Paste your Pollinations key first.";return}
+ if(!topic||!lesson){err.textContent="Add a topic and a lesson.";return}
+ localStorage.setItem("pip_key",key);
+ history.push({role:"user",content:`Topic: ${topic}\nTeacher says: ${lesson}`});
+ const b=$("go");b.disabled=true;b.textContent="Pip is thinking...";
+ try{
+  const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model:MODEL,max_tokens:700,messages:[{role:"system",content:SYS},...history]})});
+  const j=await r.json();if(!r.ok)throw new Error(j.error?.message||("HTTP "+r.status));
+  const raw=j.choices[0].message.content,d=parse(raw);history.push({role:"assistant",content:raw});round++;
+  $("out").hidden=false;$("says").textContent=d.pupil_says;$("und").innerHTML=li(d.understood);$("conf").innerHTML=li(d.confused_about);
+  $("att").textContent=d.attempt;const s=Math.max(0,Math.min(10,+d.score||0));$("sc").textContent=s;$("bar").style.width=s*10+"%";
+  $("round").textContent="Round "+round+(s>=8?". Pip has got it!":". Answer Pip's questions to raise the score.");
+  $("lesson").value="";$("lesson").placeholder="Answer Pip's confusion, or add what was missing...";$("out").scrollIntoView({behavior:"smooth"});
+ }catch(e){history.pop();err.textContent="Something went wrong: "+e.message}
+ b.disabled=false;b.textContent="Teach Pip";
+}
+$("go").onclick=teach;$("again").onclick=()=>{$("lesson").focus()};
+$("reset").onclick=()=>{history=[];round=0;$("out").hidden=true;$("lesson").value="";$("topic").value="";$("err").textContent=""};
+</script></body></html>
